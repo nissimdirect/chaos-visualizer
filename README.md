@@ -1,21 +1,21 @@
-# CYMATICS
+# CHAOS VISUALIZER
 
 **Live audio-reactive visualizer with retro Game Boy aesthetic.**
 
-A sibling to [Entropic](https://github.com/nissimdirect/entropic) — where Entropic destroys video, Cymatics creates visuals from sound.
+A sibling to [Entropic](https://github.com/nissimdirect/entropic) — where Entropic destroys video, Chaos Visualizer creates visuals from sound.
 
 ```
-pip3 install sounddevice
-python3 cymatics.py --fullscreen
+pip3 install sounddevice numpy scipy pygame
+python3 chaos_visualizer.py --fullscreen
 ```
 
 ---
 
 ## What It Does
 
-Cymatics listens to live audio (mic, line-in, or virtual audio) and generates real-time visuals that respond to frequency, amplitude, and beat. Everything renders at retro resolutions (160x144 or 320x240) and upscales with nearest-neighbor for a chunky pixel look.
+Chaos Visualizer listens to live audio (mic, line-in, or virtual audio) and generates real-time visuals that respond to frequency, amplitude, and beat. Everything renders at retro resolutions (160x144 or 320x240) and upscales with nearest-neighbor for a chunky pixel look. **42 FPS** at 320x240.
 
-**4 Visual Modes:**
+**6 Visual Modes:**
 
 | Mode | What You See |
 |------|-------------|
@@ -23,12 +23,17 @@ Cymatics listens to live audio (mic, line-in, or virtual audio) and generates re
 | **Waveform** | Pioneer CDJ-style horizontal scroll, frequency-colored (blue=bass, red=highs) |
 | **Oscilloscope** | XY Lissajous patterns + time-domain view, phosphor decay trail |
 | **Particles** | Beat-spawned pixel rain with gravity, frequency-colored |
+| **Black Hole** | Gravitational singularity with orbital particles, event horizon, Hawking radiation |
+| **Lissajous** | Audio-reactive frequency ratio Lissajous curves |
 
 **Plus:**
-- Glitch layer (scanlines, chromatic aberration, row shift, block corrupt)
+- Glitch layer (scanlines, chromatic aberration, row shift, block corrupt, color bleed, vignette, flicker)
 - Beat-reactive destruction (glitch intensity tied to audio energy)
-- 6 color palettes (Game Boy, Neon Pink, CRT Amber, Hot White, Matrix Green, Cool Blue)
-- 6 presets mapped to keys 1-6
+- 12 color palettes (Game Boy, Neon Pink, CRT Amber, Hot White, Matrix Green, Cool Blue, Event Horizon, and more)
+- 12 presets mapped to keys 1-9, 0, -, =
+- Recording mode (PNG sequence + FFmpeg export)
+- Exhibition mode (auto-cycles modes)
+- **Entropic Physics Integration** (planned): pixel_liquify, pixel_blackhole, pixel_vortex as real-time post-processing
 
 ---
 
@@ -59,6 +64,8 @@ Cymatics listens to live audio (mic, line-in, or virtual audio) and generates re
 | 4 | Glitch Rain | Particles | Hot White | 320x240 |
 | 5 | Matrix Flow | Waveform | Matrix Green | 160x144 |
 | 6 | Total Destruction | Spectrum | Cool Blue | 320x240 |
+| 7 | Event Horizon | Black Hole | Event Horizon | 320x240 |
+| + | More presets | Various | Various | Various |
 
 ---
 
@@ -82,25 +89,38 @@ Cymatics listens to live audio (mic, line-in, or virtual audio) and generates re
 
 ```
 cymatics/
-├── cymatics.py          # CLI entry point
+├── chaos_visualizer.py  # CLI entry point
 ├── requirements.txt
 ├── core/
-│   ├── audio.py         # Audio capture, ring buffer, FFT, 8-band split, beat detect
-│   ├── engine.py        # Render loop, mode dispatch, resolution upscale
-│   └── palettes.py      # Color palettes
+│   ├── audio.py         # Audio capture, ring buffer, FFT, 7-band split, beat detect
+│   ├── engine.py        # Render loop, mode dispatch, resolution upscale, recording
+│   └── palettes.py      # 12 color palettes
 ├── modes/
 │   ├── spectrum.py      # FFT bars
 │   ├── waveform.py      # Pioneer CDJ scrolling
 │   ├── oscilloscope.py  # XY Lissajous + phosphor decay
-│   └── particles.py     # Beat-spawned pixel rain
+│   ├── particles.py     # Beat-spawned pixel rain
+│   ├── blackhole.py     # Gravitational singularity + orbital mechanics
+│   └── lissajous.py     # Audio-reactive frequency ratio curves
 ├── glitch/
-│   ├── overlay.py       # Scanlines, chromatic aberration, vignette
+│   ├── overlay.py       # Scanlines, chromatic aberration, vignette, flicker
 │   └── destroy.py       # Beat-reactive: row shift, block corrupt, color bleed
 └── presets/
-    └── default.py       # 6 built-in presets
+    └── default.py       # 12 built-in presets
 ```
 
-Mirrors Entropic's registry pattern: each mode is a dict entry with `render(surface, audio_data, palette)`.
+Mirrors Entropic's registry pattern: each mode is a class with `render(surface, audio_data, palette)`.
+
+### Entropic Integration (Planned)
+
+Physics effects from Entropic can be applied as a post-processing layer between mode render and glitch. The conversion is: `pygame.surfarray.pixels3d(surface)` → transpose `(w,h,3)` to `(h,w,3)` → apply physics → transpose back. At 320x240 resolution, physics effects run in ~5-7ms, leaving ample budget within the 23ms/frame target at 43 FPS.
+
+**Best effects for real-time visualizer:**
+1. `pixel_liquify` — universal, low cost (~3ms)
+2. `pixel_blackhole` — double black hole (mode + physics warp)
+3. `pixel_vortex` — swirling aesthetic
+4. `pixel_magnetic` — unique visual signature
+5. `pixel_elastic` — beat-reactive bounce
 
 ---
 
@@ -138,11 +158,11 @@ python3 cymatics.py --list-devices
 
 ## Roadmap
 
-**Phase 1 (MVP):** 4 modes, glitch layer, 6 presets, keyboard controls
+**Phase 1 (MVP) — DONE:** 6 modes, glitch layer, 12 presets, keyboard controls, recording, exhibition mode
 
-**Phase 2:** Cymatics/Chladni physics mode, stereo vectorscope, MIDI controller mapping, preset save/load, recording mode (PNG sequence + FFmpeg), web UI
+**Phase 2 (Current):** Entropic physics integration (post-processing layer), audio-reactive physics params, MIDI controller mapping, preset save/load, Chladni physics mode
 
-**Phase 3:** Syphon output (OBS/Resolume), video input + audio-reactive effects, GLSL shader pipeline, multi-display, projection mapping, Entropic integration
+**Phase 3:** Syphon output (OBS/Resolume), video input + audio-reactive effects, GLSL shader pipeline, multi-display, projection mapping, web UI
 
 ---
 
