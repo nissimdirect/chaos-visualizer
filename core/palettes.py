@@ -34,7 +34,7 @@ class Palette:
         return (r, g, b)
 
 
-# --- The 6 built-in palettes ---
+# --- The 12 built-in palettes ---
 
 GAMEBOY = Palette(
     name="Game Boy",
@@ -91,4 +91,73 @@ EVENT_HORIZON = Palette(
     accent=(255, 120, 0),  # Orange glow
 )
 
-ALL_PALETTES = [GAMEBOY, NEON_PINK, CRT_AMBER, HOT_WHITE, MATRIX_GREEN, COOL_BLUE, EVENT_HORIZON]
+VHS_NTSC = Palette(
+    name="VHS/NTSC",
+    background=(15, 10, 20),
+    colors=[
+        (60, 20, 80),       # Tape haze purple
+        (180, 40, 60),      # Bleeding red
+        (220, 180, 50),     # Signal yellow
+        (100, 200, 220),    # Scan line cyan
+        (240, 240, 250),    # White burn
+    ],
+    accent=(220, 50, 80),   # VHS red bleed
+)
+
+TERMINAL = Palette(
+    name="Terminal",
+    background=(0, 0, 0),
+    colors=[
+        (0, 40, 0),         # Dim prompt
+        (0, 120, 0),        # Command text
+        (20, 200, 20),      # Active cursor
+        (80, 255, 80),      # Highlighted
+        (180, 255, 180),    # Bright flash
+    ],
+    accent=(0, 255, 0),     # Cursor green
+)
+
+THERMAL = Palette(
+    name="Thermal/FLIR",
+    background=(0, 0, 20),
+    colors=[
+        (0, 0, 80),         # Cold blue
+        (80, 0, 160),       # Cool purple
+        (200, 0, 80),       # Warm red
+        (255, 150, 0),      # Hot orange
+        (255, 255, 80),     # Hottest yellow
+    ],
+    accent=(255, 255, 255), # Peak white
+)
+
+C64 = Palette(
+    name="C64",
+    background=(64, 50, 133),   # C64 blue
+    colors=[
+        (0, 0, 0),          # Black
+        (106, 80, 48),      # Brown
+        (140, 140, 140),    # Light grey
+        (108, 194, 108),    # Light green
+        (134, 219, 245),    # Light blue
+    ],
+    accent=(255, 255, 255),
+)
+
+DEMOSCENE = Palette(
+    name="Demoscene",
+    background=(0, 0, 0),
+    colors=[
+        (0, 0, 40),         # Deep blue base
+        (180, 0, 255),      # Ultraviolet
+        (0, 200, 255),      # Cyan laser
+        (255, 0, 128),      # Magenta
+        (255, 255, 0),      # Electric yellow
+        (255, 255, 255),    # Peak white
+    ],
+    accent=(0, 255, 255),   # Cyan accent
+)
+
+ALL_PALETTES = [
+    GAMEBOY, NEON_PINK, CRT_AMBER, HOT_WHITE, MATRIX_GREEN, COOL_BLUE, EVENT_HORIZON,
+    VHS_NTSC, TERMINAL, THERMAL, C64, DEMOSCENE,
+]

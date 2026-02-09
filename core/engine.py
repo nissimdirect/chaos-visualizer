@@ -1,8 +1,11 @@
 """
 Chaos Visualizer -- Render Engine
-pygame initialization, main loop, mode dispatch, resolution upscale.
+pygame initialization, main loop, mode dispatch, resolution upscale,
+screen recording, exhibition mode.
 """
 
+import subprocess
+import time
 import pygame
 from core.audio import AudioAnalyzer
 from core.palettes import ALL_PALETTES
@@ -14,9 +17,13 @@ class Engine:
     """Main render engine: event loop, mode dispatch, upscale."""
 
     TARGET_FPS = 43  # Odd number avoids sync artifacts
+    RECORD_W = 1920  # Recording output width
+    RECORD_H = 1080  # Recording output height
+    EXHIBITION_INTERVAL = 12.0  # Seconds between preset changes in exhibition mode
 
     def __init__(self, modes, presets, fullscreen=False, device=None,
-                 start_preset=0, sensitivity=1.0, file_player=None):
+                 start_preset=0, sensitivity=1.0, file_player=None,
+                 record_path=None):
         self.modes = modes
         self.presets = presets
         self.fullscreen = fullscreen
@@ -34,6 +41,15 @@ class Engine:
         self.running = True
         self._frame_count = 0
 
+        # Recording
+        self.record_path = record_path
+        self._recorder = None
+
+        # Exhibition mode (auto-cycle presets)
+        self.exhibition = False
+        self._exhibition_timer = 0.0
+        self._exhibition_preset_idx = 0
+
         # Audio
         self.audio = AudioAnalyzer(device=device, sensitivity=sensitivity)
         self.file_player = file_player  # Optional file playback
@@ -41,6 +57,7 @@ class Engine:
         # Apply starting preset
         if 0 <= start_preset < len(presets):
             self._apply_preset(presets[start_preset])
+            self._exhibition_preset_idx = start_preset
 
         # Set initial mode
         if self.current_mode_name in self.modes:
@@ -57,6 +74,46 @@ class Engine:
         self.glitch_intensity = preset.get("glitch_intensity", 0.5)
         if self.current_mode_name in self.modes:
             self.current_mode = self.modes[self.current_mode_name]["instance"]
+
+    def _start_recording(self):
+        """Start ffmpeg subprocess for screen recording."""
+        cmd = [
+            "ffmpeg", "-y",
+            "-f", "rawvideo",
+            "-vcodec", "rawvideo",
+            "-pix_fmt", "rgb24",
+            "-s", f"{self.RECORD_W}x{self.RECORD_H}",
+            "-r", str(self.TARGET_FPS),
+            "-i", "-",
+            "-c:v", "libx264",
+            "-preset", "fast",
+            "-crf", "18",
+            "-pix_fmt", "yuv420p",
+            self.record_path,
+        ]
+        self._recorder = subprocess.Popen(
+            cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+
+    def _record_frame(self, render_surface):
+        """Write one frame to the recording pipe."""
+        if not self._recorder or not self._recorder.stdin:
+            return
+        # Upscale render surface to recording resolution
+        rec_surface = pygame.transform.scale(render_surface,
+                                             (self.RECORD_W, self.RECORD_H))
+        raw = pygame.image.tostring(rec_surface, "RGB")
+        try:
+            self._recorder.stdin.write(raw)
+        except BrokenPipeError:
+            self._recorder = None
+
+    def _stop_recording(self):
+        """Close the recording pipe."""
+        if self._recorder and self._recorder.stdin:
+            self._recorder.stdin.close()
+            self._recorder.wait()
+            self._recorder = None
 
     def run(self):
         """Main loop."""
@@ -78,6 +135,10 @@ class Engine:
         # Render surface (low res)
         render_surface = pygame.Surface((self.render_w, self.render_h))
 
+        # Start recording if requested
+        if self.record_path:
+            self._start_recording()
+
         # Start audio source
         if self.file_player:
             self.file_player.start()
@@ -85,6 +146,7 @@ class Engine:
             self.audio.start()
 
         mode_names = list(self.modes.keys())
+        self._exhibition_timer = time.time()
 
         try:
             while self.running:
@@ -94,6 +156,19 @@ class Engine:
                         self.running = False
                     elif event.type == pygame.KEYDOWN:
                         self._handle_key(event.key, mode_names)
+
+                # Exhibition mode: auto-cycle presets
+                if self.exhibition and self.presets:
+                    now = time.time()
+                    # Cycle on timer OR on strong beat
+                    beat_trigger = (hasattr(self.audio, 'beat') and self.audio.beat
+                                    and now - self._exhibition_timer > self.EXHIBITION_INTERVAL * 0.7)
+                    if now - self._exhibition_timer > self.EXHIBITION_INTERVAL or beat_trigger:
+                        self._exhibition_preset_idx = (
+                            (self._exhibition_preset_idx + 1) % len(self.presets)
+                        )
+                        self._apply_preset(self.presets[self._exhibition_preset_idx])
+                        self._exhibition_timer = now
 
                 # Recreate render surface if resolution changed
                 if render_surface.get_size() != (self.render_w, self.render_h):
@@ -130,6 +205,10 @@ class Engine:
                     if gi > 0.5:
                         apply_color_bleed(render_surface, gi, beat)
 
+                # Record frame (from render surface, before screen upscale)
+                if self._recorder:
+                    self._record_frame(render_surface)
+
                 self._frame_count += 1
 
                 # Upscale to screen (nearest-neighbor for chunky pixels)
@@ -149,10 +228,15 @@ class Engine:
                 if self.debug:
                     self._draw_debug(screen, clock)
 
+                # Recording indicator
+                if self._recorder:
+                    self._draw_record_indicator(screen)
+
                 pygame.display.flip()
                 clock.tick(self.TARGET_FPS)
 
         finally:
+            self._stop_recording()
             if self.file_player:
                 self.file_player.stop()
             self.audio.stop()
@@ -195,6 +279,14 @@ class Engine:
             sens_w = int(self.audio.sensitivity * 20)
             pygame.draw.rect(screen, (50, 100, 255), (4, 40, sens_w, 8))
 
+    def _draw_record_indicator(self, screen):
+        """Draw red recording dot in top-right corner."""
+        sw, sh = screen.get_size()
+        # Blinking red dot
+        if self._frame_count % 30 < 20:
+            pygame.draw.circle(screen, (255, 0, 0), (sw - 16, 16), 8)
+            pygame.draw.circle(screen, (200, 0, 0), (sw - 16, 16), 8, 1)
+
     def _draw_progress_bar(self, screen):
         """Draw file playback progress bar at bottom of screen."""
         sw, sh = screen.get_size()
@@ -214,9 +306,13 @@ class Engine:
         if key == pygame.K_ESCAPE:
             self.running = False
 
-        # 1-7 = presets
-        elif key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6, pygame.K_7):
-            idx = key - pygame.K_1
+        # 1-9 = presets 1-9, 0 = preset 10
+        elif key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5,
+                     pygame.K_6, pygame.K_7, pygame.K_8, pygame.K_9, pygame.K_0):
+            if key == pygame.K_0:
+                idx = 9  # Key 0 = preset 10
+            else:
+                idx = key - pygame.K_1
             if idx < len(self.presets):
                 self._apply_preset(self.presets[idx])
 
@@ -265,8 +361,23 @@ class Engine:
         elif key == pygame.K_d:
             self.debug = not self.debug
 
+        # E = exhibition mode (auto-cycle presets)
+        elif key == pygame.K_e:
+            self.exhibition = not self.exhibition
+            self._exhibition_timer = time.time()
+
+        # R = toggle recording
+        elif key == pygame.K_r:
+            if self._recorder:
+                self._stop_recording()
+            else:
+                if not self.record_path:
+                    self.record_path = "chaos_recording.mp4"
+                self._start_recording()
+
         # SPACE = panic reset
         elif key == pygame.K_SPACE:
             if self.presets:
                 self._apply_preset(self.presets[0])
             self.glitch_enabled = False
+            self.exhibition = False
