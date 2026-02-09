@@ -1,5 +1,5 @@
 """
-Cymatics -- Render Engine
+Chaos Visualizer -- Render Engine
 pygame initialization, main loop, mode dispatch, resolution upscale.
 """
 
@@ -72,7 +72,7 @@ class Engine:
         else:
             screen = pygame.display.set_mode((960, 720))
 
-        pygame.display.set_caption("CYMATICS")
+        pygame.display.set_caption("CHAOS VISUALIZER")
         clock = pygame.time.Clock()
 
         # Render surface (low res)
@@ -214,8 +214,8 @@ class Engine:
         if key == pygame.K_ESCAPE:
             self.running = False
 
-        # 1-6 = presets
-        elif key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6):
+        # 1-7 = presets
+        elif key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6, pygame.K_7):
             idx = key - pygame.K_1
             if idx < len(self.presets):
                 self._apply_preset(self.presets[idx])

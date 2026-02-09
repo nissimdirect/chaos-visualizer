@@ -1,6 +1,6 @@
 """
-Cymatics -- Color Palettes
-6 built-in palettes for the retro aesthetic.
+Chaos Visualizer -- Color Palettes
+7 built-in palettes for the retro aesthetic.
 Each palette: background, colors (gradient low->high), accent.
 """
 
@@ -78,4 +78,17 @@ COOL_BLUE = Palette(
     accent=(200, 230, 255),
 )
 
-ALL_PALETTES = [GAMEBOY, NEON_PINK, CRT_AMBER, HOT_WHITE, MATRIX_GREEN, COOL_BLUE]
+EVENT_HORIZON = Palette(
+    name="Event Horizon",
+    background=(0, 0, 0),
+    colors=[
+        (20, 0, 40),       # Deep void purple
+        (80, 0, 60),       # Dark accretion
+        (200, 40, 0),      # Hot accretion orange
+        (255, 200, 50),    # Superheated plasma
+        (255, 255, 220),   # White-hot core
+    ],
+    accent=(255, 120, 0),  # Orange glow
+)
+
+ALL_PALETTES = [GAMEBOY, NEON_PINK, CRT_AMBER, HOT_WHITE, MATRIX_GREEN, COOL_BLUE, EVENT_HORIZON]

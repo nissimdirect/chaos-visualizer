@@ -1,12 +1,12 @@
 """
-CYMATICS -- Live Audio-Reactive Visualizer
-A sibling to Entropic. Audio -> real-time visuals with retro Game Boy aesthetic.
+CHAOS VISUALIZER -- Live Audio-Reactive Visual Engine
+A sibling to Entropic. Audio -> real-time visuals with retro aesthetic.
 
 Usage:
     python3 cymatics.py                    # Windowed, default mic
     python3 cymatics.py --fullscreen       # Fullscreen
     python3 cymatics.py --device 2         # Specific audio device
-    python3 cymatics.py --preset 3         # Start with preset 3
+    python3 cymatics.py --preset 7         # Start with Black Hole preset
     python3 cymatics.py --file song.mp3    # Visualize an audio file
     python3 cymatics.py --file song.wav --loop  # Loop file playback
     python3 cymatics.py --list-devices     # List audio devices
@@ -23,6 +23,7 @@ from modes.spectrum import SpectrumMode
 from modes.waveform import WaveformMode
 from modes.oscilloscope import OscilloscopeMode
 from modes.particles import ParticleMode
+from modes.blackhole import BlackHoleMode
 
 
 # Mode registry (same pattern as Entropic's EFFECTS dict)
@@ -46,6 +47,11 @@ MODES = {
         "fn": ParticleMode,
         "instance": None,
         "description": "Beat-spawned pixel rain with gravity, frequency-colored",
+    },
+    "blackhole": {
+        "fn": BlackHoleMode,
+        "instance": None,
+        "description": "Gravitational singularity — particles orbit, accrete, and get consumed",
     },
 }
 
@@ -105,6 +111,15 @@ PRESETS = [
         "glitch": True,
         "glitch_intensity": 1.0,
     },
+    {
+        "name": "Event Horizon",
+        "mode": "blackhole",
+        "palette_idx": 6,
+        "width": 320,
+        "height": 240,
+        "glitch": True,
+        "glitch_intensity": 0.6,
+    },
 ]
 
 
@@ -130,13 +145,13 @@ def list_devices():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="CYMATICS -- Live audio-reactive visualizer",
+        description="CHAOS VISUALIZER -- Live audio-reactive visual engine",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--fullscreen", "-f", action="store_true", help="Start in fullscreen")
     parser.add_argument("--device", "-d", type=int, default=None, help="Audio input device index")
-    parser.add_argument("--preset", "-p", type=int, default=1, choices=range(1, 7),
-                        help="Starting preset 1-6 (default: 1)")
+    parser.add_argument("--preset", "-p", type=int, default=1, choices=range(1, 8),
+                        help="Starting preset 1-7 (default: 1)")
     parser.add_argument("--sensitivity", "-s", type=float, default=1.0,
                         help="Input sensitivity 0.1-5.0 (default: 1.0)")
     parser.add_argument("--file", type=str, default=None,
@@ -188,7 +203,7 @@ def main():
         engine.audio = file_player.analyzer
 
     source = f"File: {args.file}" if args.file else f"Device: {args.device or 'default'}"
-    print("CYMATICS -- Press D for debug, ESC to quit")
+    print("CHAOS VISUALIZER -- Press D for debug, ESC to quit")
     print(f"  Mode: {preset['mode']} | Palette: {ALL_PALETTES[preset['palette_idx']].name}")
     print(f"  {source} | Sensitivity: {args.sensitivity}x")
 
