@@ -214,8 +214,21 @@ def main():
                         help="Record output to video file (e.g., --record output.mp4)")
     parser.add_argument("--list-devices", "-l", action="store_true",
                         help="List audio devices and exit")
+    parser.add_argument("--midi", "-m", action="store_true",
+                        help="Enable MIDI controller input (auto-detect)")
+    parser.add_argument("--midi-device", type=int, default=None,
+                        help="Specific MIDI input device index")
+    parser.add_argument("--midi-learn", action="store_true",
+                        help="Print raw MIDI messages (for mapping)")
+    parser.add_argument("--list-midi", action="store_true",
+                        help="List MIDI devices and exit")
 
     args = parser.parse_args()
+
+    if args.list_midi:
+        from core.midi import MidiController
+        MidiController.list_devices()
+        sys.exit(0)
 
     if args.list_devices:
         list_devices()
@@ -241,6 +254,15 @@ def main():
         file_player = FilePlayer(args.file, analyzer, loop=args.loop)
         file_player.load()
 
+    # MIDI controller setup
+    midi_controller = None
+    if args.midi or args.midi_device is not None or args.midi_learn:
+        from core.midi import MidiController
+        midi_controller = MidiController(
+            device_id=args.midi_device,
+            learn=args.midi_learn,
+        )
+
     # Run engine
     engine = Engine(
         modes=MODES,
@@ -251,6 +273,7 @@ def main():
         sensitivity=args.sensitivity,
         file_player=file_player,
         record_path=args.record,
+        midi_controller=midi_controller,
     )
 
     # If file mode, share the analyzer
@@ -261,6 +284,8 @@ def main():
     print("CHAOS VISUALIZER -- Press D for debug, E for exhibition, R to record, ESC to quit")
     print(f"  Mode: {preset['mode']} | Palette: {ALL_PALETTES[preset['palette_idx']].name}")
     print(f"  {source} | Sensitivity: {args.sensitivity}x")
+    if midi_controller:
+        print(f"  MIDI: {'learn mode' if args.midi_learn else 'enabled'}")
     if args.record:
         print(f"  Recording to: {args.record}")
 

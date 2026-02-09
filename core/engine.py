@@ -23,7 +23,7 @@ class Engine:
 
     def __init__(self, modes, presets, fullscreen=False, device=None,
                  start_preset=0, sensitivity=1.0, file_player=None,
-                 record_path=None):
+                 record_path=None, midi_controller=None):
         self.modes = modes
         self.presets = presets
         self.fullscreen = fullscreen
@@ -49,6 +49,9 @@ class Engine:
         self.exhibition = False
         self._exhibition_timer = 0.0
         self._exhibition_preset_idx = 0
+
+        # MIDI controller (optional)
+        self.midi = midi_controller
 
         # Audio
         self.audio = AudioAnalyzer(device=device, sensitivity=sensitivity)
@@ -139,6 +142,10 @@ class Engine:
         if self.record_path:
             self._start_recording()
 
+        # Start MIDI controller
+        if self.midi:
+            self.midi.start()
+
         # Start audio source
         if self.file_player:
             self.file_player.start()
@@ -156,6 +163,10 @@ class Engine:
                         self.running = False
                     elif event.type == pygame.KEYDOWN:
                         self._handle_key(event.key, mode_names)
+
+                # MIDI input
+                if self.midi:
+                    self._handle_midi(mode_names)
 
                 # Exhibition mode: auto-cycle presets
                 if self.exhibition and self.presets:
@@ -237,6 +248,8 @@ class Engine:
 
         finally:
             self._stop_recording()
+            if self.midi:
+                self.midi.stop()
             if self.file_player:
                 self.file_player.stop()
             self.audio.stop()
@@ -253,7 +266,8 @@ class Engine:
             f"A:{self.audio.amplitude_smooth:.2f}",
             f"B:{'*' if self.audio.beat else '-'}",
             f"S:{self.audio.sensitivity:.1f}x",
-            f"G:{'ON' if self.glitch_enabled else 'off'}",
+            f"G:{'ON' if self.glitch_enabled else 'off'} {self.glitch_intensity:.1f}",
+            f"MIDI:{'ON' if self.midi and self.midi._available else 'off'}",
         ]
         # Try pygame.font first; fall back to pixel bars
         try:
@@ -381,3 +395,58 @@ class Engine:
                 self._apply_preset(self.presets[0])
             self.glitch_enabled = False
             self.exhibition = False
+
+    def _handle_midi(self, mode_names):
+        """Process MIDI controller input."""
+        actions = self.midi.poll()
+        for action in actions:
+            if action["type"] == "cc":
+                param = action["param"]
+                value = action["value"]
+
+                if param == "sensitivity":
+                    self.audio.sensitivity = value
+                elif param == "glitch_intensity":
+                    self.glitch_intensity = value
+                elif param == "glitch_toggle":
+                    self.glitch_enabled = value > 0.5
+                elif param == "palette_select":
+                    idx = int(value) % len(ALL_PALETTES)
+                    self.palette_idx = idx
+                    self.palette = ALL_PALETTES[idx]
+                elif param == "exhibition_toggle":
+                    new_state = value > 0.5
+                    if new_state != self.exhibition:
+                        self.exhibition = new_state
+                        self._exhibition_timer = time.time()
+
+            elif action["type"] == "note":
+                act = action["action"]
+                val = action["value"]
+
+                if act == "preset" and val is not None:
+                    if 0 <= val < len(self.presets):
+                        self._apply_preset(self.presets[val])
+                elif act == "mode" and val is not None:
+                    if 0 <= val < len(mode_names):
+                        self.current_mode_name = mode_names[val]
+                        self.current_mode = self.modes[self.current_mode_name]["instance"]
+                elif act == "glitch_toggle":
+                    self.glitch_enabled = not self.glitch_enabled
+                elif act == "recording_toggle":
+                    if self._recorder:
+                        self._stop_recording()
+                    else:
+                        if not self.record_path:
+                            self.record_path = "chaos_recording.mp4"
+                        self._start_recording()
+                elif act == "exhibition_toggle":
+                    self.exhibition = not self.exhibition
+                    self._exhibition_timer = time.time()
+                elif act == "debug_toggle":
+                    self.debug = not self.debug
+                elif act == "panic":
+                    if self.presets:
+                        self._apply_preset(self.presets[0])
+                    self.glitch_enabled = False
+                    self.exhibition = False

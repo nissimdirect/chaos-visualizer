@@ -40,6 +40,7 @@ import sounddevice
 import numpy
 import scipy
 import pygame
+import rtmidi
 print('All dependencies OK')
 "
 
