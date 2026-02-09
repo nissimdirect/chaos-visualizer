@@ -4,6 +4,7 @@ pygame initialization, main loop, mode dispatch, resolution upscale,
 screen recording, exhibition mode.
 """
 
+import os
 import subprocess
 import time
 import pygame
@@ -386,7 +387,9 @@ class Engine:
                 self._stop_recording()
             else:
                 if not self.record_path:
-                    self.record_path = "chaos_recording.mp4"
+                    self.record_path = os.path.join(
+                        os.path.expanduser("~"), "chaos_recording.mp4"
+                    )
                 self._start_recording()
 
         # SPACE = panic reset
@@ -438,7 +441,9 @@ class Engine:
                         self._stop_recording()
                     else:
                         if not self.record_path:
-                            self.record_path = "chaos_recording.mp4"
+                            self.record_path = os.path.join(
+                                os.path.expanduser("~"), "chaos_recording.mp4"
+                            )
                         self._start_recording()
                 elif act == "exhibition_toggle":
                     self.exhibition = not self.exhibition

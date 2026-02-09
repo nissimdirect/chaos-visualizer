@@ -14,6 +14,7 @@ Usage:
 """
 
 import argparse
+import os
 import sys
 
 import sounddevice as sd
@@ -175,6 +176,25 @@ PRESETS = [
 ]
 
 
+def validate_record_path(path):
+    """Validate that a recording output path resolves under the user's home directory.
+    Prevents path traversal attacks (e.g., --record /etc/crontab).
+    Returns the resolved absolute path or exits with error."""
+    home = os.path.expanduser("~")
+    resolved = os.path.realpath(os.path.expanduser(path))
+    if not resolved.startswith(home + os.sep) and resolved != home:
+        print(f"Error: Recording path must be under your home directory (~/).")
+        print(f"  Resolved: {resolved}")
+        print(f"  Home:     {home}")
+        sys.exit(1)
+    # Ensure parent directory exists
+    parent = os.path.dirname(resolved)
+    if not os.path.isdir(parent):
+        print(f"Error: Parent directory does not exist: {parent}")
+        sys.exit(1)
+    return resolved
+
+
 def list_devices():
     """Print available audio devices."""
     print("\nAudio Devices:")
@@ -253,6 +273,10 @@ def main():
         analyzer = AudioAnalyzer(sensitivity=args.sensitivity)
         file_player = FilePlayer(args.file, analyzer, loop=args.loop)
         file_player.load()
+
+    # Validate recording path if specified
+    if args.record:
+        args.record = validate_record_path(args.record)
 
     # MIDI controller setup
     midi_controller = None
