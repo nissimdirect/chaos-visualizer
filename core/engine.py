@@ -1,0 +1,272 @@
+"""
+Cymatics -- Render Engine
+pygame initialization, main loop, mode dispatch, resolution upscale.
+"""
+
+import pygame
+from core.audio import AudioAnalyzer
+from core.palettes import ALL_PALETTES
+from glitch.overlay import apply_scanlines, apply_chromatic_aberration, apply_vignette, apply_flicker
+from glitch.destroy import apply_row_shift, apply_block_corrupt, apply_color_bleed
+
+
+class Engine:
+    """Main render engine: event loop, mode dispatch, upscale."""
+
+    TARGET_FPS = 43  # Odd number avoids sync artifacts
+
+    def __init__(self, modes, presets, fullscreen=False, device=None,
+                 start_preset=0, sensitivity=1.0, file_player=None):
+        self.modes = modes
+        self.presets = presets
+        self.fullscreen = fullscreen
+
+        # State
+        self.current_mode_name = "spectrum"
+        self.current_mode = None
+        self.palette_idx = 0
+        self.palette = ALL_PALETTES[0]
+        self.render_w = 320
+        self.render_h = 240
+        self.glitch_enabled = False
+        self.glitch_intensity = 0.5
+        self.debug = False
+        self.running = True
+        self._frame_count = 0
+
+        # Audio
+        self.audio = AudioAnalyzer(device=device, sensitivity=sensitivity)
+        self.file_player = file_player  # Optional file playback
+
+        # Apply starting preset
+        if 0 <= start_preset < len(presets):
+            self._apply_preset(presets[start_preset])
+
+        # Set initial mode
+        if self.current_mode_name in self.modes:
+            self.current_mode = self.modes[self.current_mode_name]["instance"]
+
+    def _apply_preset(self, preset):
+        """Apply a preset configuration."""
+        self.current_mode_name = preset["mode"]
+        self.palette_idx = preset.get("palette_idx", 0)
+        self.palette = ALL_PALETTES[self.palette_idx % len(ALL_PALETTES)]
+        self.render_w = preset.get("width", 320)
+        self.render_h = preset.get("height", 240)
+        self.glitch_enabled = preset.get("glitch", False)
+        self.glitch_intensity = preset.get("glitch_intensity", 0.5)
+        if self.current_mode_name in self.modes:
+            self.current_mode = self.modes[self.current_mode_name]["instance"]
+
+    def run(self):
+        """Main loop."""
+        pygame.init()
+
+        # Get display info for fullscreen
+        info = pygame.display.Info()
+        if self.fullscreen:
+            screen = pygame.display.set_mode(
+                (info.current_w, info.current_h),
+                pygame.FULLSCREEN,
+            )
+        else:
+            screen = pygame.display.set_mode((960, 720))
+
+        pygame.display.set_caption("CYMATICS")
+        clock = pygame.time.Clock()
+
+        # Render surface (low res)
+        render_surface = pygame.Surface((self.render_w, self.render_h))
+
+        # Start audio source
+        if self.file_player:
+            self.file_player.start()
+        else:
+            self.audio.start()
+
+        mode_names = list(self.modes.keys())
+
+        try:
+            while self.running:
+                # Events
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        self.running = False
+                    elif event.type == pygame.KEYDOWN:
+                        self._handle_key(event.key, mode_names)
+
+                # Recreate render surface if resolution changed
+                if render_surface.get_size() != (self.render_w, self.render_h):
+                    render_surface = pygame.Surface((self.render_w, self.render_h))
+
+                # Update audio analysis
+                self.audio.update()
+
+                # Render current mode
+                if self.current_mode:
+                    self.current_mode.render(render_surface, self.audio, self.palette)
+                else:
+                    render_surface.fill(self.palette.background)
+
+                # Glitch layer (post-process on render surface)
+                if self.glitch_enabled:
+                    gi = self.glitch_intensity
+                    beat = self.audio.beat
+                    seed = self._frame_count
+
+                    # Overlay effects (always when glitch is on)
+                    apply_scanlines(render_surface, gi * 0.8)
+                    if gi > 0.3:
+                        offset = max(1, int(gi * 3))
+                        apply_chromatic_aberration(render_surface, offset)
+                    apply_vignette(render_surface, gi * 0.4)
+                    apply_flicker(render_surface, gi * 0.1, self._frame_count)
+
+                    # Destroy effects (beat-reactive)
+                    if beat or gi > 0.6:
+                        apply_row_shift(render_surface, gi, beat, seed)
+                    if beat or gi > 0.7:
+                        apply_block_corrupt(render_surface, gi, beat, seed)
+                    if gi > 0.5:
+                        apply_color_bleed(render_surface, gi, beat)
+
+                self._frame_count += 1
+
+                # Upscale to screen (nearest-neighbor for chunky pixels)
+                screen_w, screen_h = screen.get_size()
+                scaled = pygame.transform.scale(render_surface, (screen_w, screen_h))
+                screen.blit(scaled, (0, 0))
+
+                # File progress bar (bottom of screen)
+                if self.file_player and self.file_player.playing:
+                    self._draw_progress_bar(screen)
+
+                # Auto-quit when file finishes (non-loop mode)
+                if self.file_player and self.file_player.finished and not self.file_player.loop:
+                    self.running = False
+
+                # Debug overlay
+                if self.debug:
+                    self._draw_debug(screen, clock)
+
+                pygame.display.flip()
+                clock.tick(self.TARGET_FPS)
+
+        finally:
+            if self.file_player:
+                self.file_player.stop()
+            self.audio.stop()
+            pygame.quit()
+
+    def _draw_debug(self, screen, clock):
+        """Render debug overlay on screen (font-free for Python 3.14 compat)."""
+        fps = clock.get_fps()
+        texts = [
+            f"FPS:{fps:.0f}",
+            f"M:{self.current_mode_name}",
+            f"P:{self.palette.name}",
+            f"{self.render_w}x{self.render_h}",
+            f"A:{self.audio.amplitude_smooth:.2f}",
+            f"B:{'*' if self.audio.beat else '-'}",
+            f"S:{self.audio.sensitivity:.1f}x",
+            f"G:{'ON' if self.glitch_enabled else 'off'}",
+        ]
+        # Try pygame.font first; fall back to pixel bars
+        try:
+            font = pygame.font.SysFont("monospace", 14)
+            for i, text in enumerate(texts):
+                surf = font.render(text, True, (255, 255, 255))
+                screen.blit(surf, (4, 4 + i * 16))
+        except Exception:
+            # Fallback: draw amplitude bar and beat indicator as pixel rects
+            sw, sh = screen.get_size()
+            # Background bar
+            pygame.draw.rect(screen, (0, 0, 0), (0, 0, 120, 60))
+            # Amplitude bar (green)
+            bar_w = int(self.audio.amplitude_smooth * 100)
+            pygame.draw.rect(screen, (0, 200, 0), (4, 4, bar_w, 8))
+            # Beat indicator (white flash)
+            if self.audio.beat:
+                pygame.draw.rect(screen, (255, 255, 255), (4, 16, 20, 8))
+            # FPS indicator: bar length = fps (green if >30, red if <30)
+            fps_color = (0, 200, 0) if fps > 30 else (200, 0, 0)
+            pygame.draw.rect(screen, fps_color, (4, 28, int(fps), 8))
+            # Sensitivity bar (blue)
+            sens_w = int(self.audio.sensitivity * 20)
+            pygame.draw.rect(screen, (50, 100, 255), (4, 40, sens_w, 8))
+
+    def _draw_progress_bar(self, screen):
+        """Draw file playback progress bar at bottom of screen."""
+        sw, sh = screen.get_size()
+        bar_h = 4
+        bar_y = sh - bar_h
+        progress = self.file_player.progress
+        # Background (dark)
+        pygame.draw.rect(screen, (30, 30, 30), (0, bar_y, sw, bar_h))
+        # Progress (palette accent color)
+        fill_w = int(sw * progress)
+        if fill_w > 0:
+            pygame.draw.rect(screen, self.palette.accent, (0, bar_y, fill_w, bar_h))
+
+    def _handle_key(self, key, mode_names):
+        """Handle keyboard input."""
+        # ESC = quit
+        if key == pygame.K_ESCAPE:
+            self.running = False
+
+        # 1-6 = presets
+        elif key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6):
+            idx = key - pygame.K_1
+            if idx < len(self.presets):
+                self._apply_preset(self.presets[idx])
+
+        # TAB = cycle modes
+        elif key == pygame.K_TAB:
+            if mode_names:
+                idx = mode_names.index(self.current_mode_name) if self.current_mode_name in mode_names else -1
+                idx = (idx + 1) % len(mode_names)
+                self.current_mode_name = mode_names[idx]
+                self.current_mode = self.modes[self.current_mode_name]["instance"]
+
+        # P = cycle palettes
+        elif key == pygame.K_p:
+            self.palette_idx = (self.palette_idx + 1) % len(ALL_PALETTES)
+            self.palette = ALL_PALETTES[self.palette_idx]
+
+        # G = toggle glitch
+        elif key == pygame.K_g:
+            self.glitch_enabled = not self.glitch_enabled
+
+        # F = toggle fullscreen
+        elif key == pygame.K_f:
+            self.fullscreen = not self.fullscreen
+            if self.fullscreen:
+                info = pygame.display.Info()
+                pygame.display.set_mode(
+                    (info.current_w, info.current_h),
+                    pygame.FULLSCREEN,
+                )
+            else:
+                pygame.display.set_mode((960, 720))
+
+        # UP/DOWN = glitch intensity
+        elif key == pygame.K_UP:
+            self.glitch_intensity = min(1.0, self.glitch_intensity + 0.1)
+        elif key == pygame.K_DOWN:
+            self.glitch_intensity = max(0.0, self.glitch_intensity - 0.1)
+
+        # LEFT/RIGHT = sensitivity
+        elif key == pygame.K_LEFT:
+            self.audio.sensitivity = max(0.1, self.audio.sensitivity - 0.2)
+        elif key == pygame.K_RIGHT:
+            self.audio.sensitivity = min(5.0, self.audio.sensitivity + 0.2)
+
+        # D = debug
+        elif key == pygame.K_d:
+            self.debug = not self.debug
+
+        # SPACE = panic reset
+        elif key == pygame.K_SPACE:
+            if self.presets:
+                self._apply_preset(self.presets[0])
+            self.glitch_enabled = False
