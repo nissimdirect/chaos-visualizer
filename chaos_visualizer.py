@@ -11,6 +11,7 @@ Usage:
     python3 chaos_visualizer.py --file song.wav --loop  # Loop file playback
     python3 chaos_visualizer.py --record output.mp4    # Record session to video
     python3 chaos_visualizer.py --list-devices         # List audio devices
+    python3 chaos_visualizer.py --no-ui                # Disable web control panel
 """
 
 import argparse
@@ -27,6 +28,12 @@ from modes.oscilloscope import OscilloscopeMode
 from modes.particles import ParticleMode
 from modes.blackhole import BlackHoleMode
 from modes.lissajous import LissajousMode
+from modes.chladni import ChladniMode
+from modes.circular import CircularMode
+from modes.ferrofluid import FerrofluidMode
+from modes.rubenstube import RubensTubeMode
+from modes.geometric import GeometricMode
+from modes.reaction import ReactionDiffusionMode
 
 
 # Mode registry (same pattern as Entropic's EFFECTS dict)
@@ -60,6 +67,36 @@ MODES = {
         "fn": LissajousMode,
         "instance": None,
         "description": "Pure XY Lissajous figures — audio drives frequency ratios and phase",
+    },
+    "chladni": {
+        "fn": ChladniMode,
+        "instance": None,
+        "description": "Cymatics — Chladni plate standing wave patterns driven by audio frequency",
+    },
+    "circular": {
+        "fn": CircularMode,
+        "instance": None,
+        "description": "Circular spectrum — radial FFT bars with peak hold, YouTube visualizer aesthetic",
+    },
+    "ferrofluid": {
+        "fn": FerrofluidMode,
+        "instance": None,
+        "description": "Ferrofluid — magnetic particle blobs with spikes, audio-driven attraction",
+    },
+    "rubenstube": {
+        "fn": RubensTubeMode,
+        "instance": None,
+        "description": "Ruben's Tube — standing wave flame heights from FFT frequency bands",
+    },
+    "geometric": {
+        "fn": GeometricMode,
+        "instance": None,
+        "description": "Geometric — procedural polygons, spirals, starbursts driven by audio (Ganz Graf style)",
+    },
+    "reaction": {
+        "fn": ReactionDiffusionMode,
+        "instance": None,
+        "description": "Reaction-Diffusion — Gray-Scott simulation with audio-controlled feed/kill rates",
     },
 }
 
@@ -173,6 +210,78 @@ PRESETS = [
         "glitch": True,
         "glitch_intensity": 0.7,
     },
+    {
+        "name": "Cymatics Plate",
+        "mode": "chladni",
+        "palette_idx": 2,
+        "width": 320,
+        "height": 240,
+        "glitch": False,
+        "glitch_intensity": 0.3,
+    },
+    {
+        "name": "Neon Ring",
+        "mode": "circular",
+        "palette_idx": 1,
+        "width": 320,
+        "height": 240,
+        "glitch": False,
+        "glitch_intensity": 0.4,
+    },
+    {
+        "name": "Thermal Cymatics",
+        "mode": "chladni",
+        "palette_idx": 9,
+        "width": 320,
+        "height": 240,
+        "glitch": True,
+        "glitch_intensity": 0.5,
+    },
+    {
+        "name": "Matrix Ring",
+        "mode": "circular",
+        "palette_idx": 4,
+        "width": 160,
+        "height": 144,
+        "glitch": False,
+        "glitch_intensity": 0.3,
+    },
+    {
+        "name": "Magnetic Blob",
+        "mode": "ferrofluid",
+        "palette_idx": 6,
+        "width": 320,
+        "height": 240,
+        "glitch": False,
+        "glitch_intensity": 0.3,
+    },
+    {
+        "name": "Fire Tube",
+        "mode": "rubenstube",
+        "palette_idx": 9,
+        "width": 320,
+        "height": 240,
+        "glitch": False,
+        "glitch_intensity": 0.2,
+    },
+    {
+        "name": "Ganz Graf",
+        "mode": "geometric",
+        "palette_idx": 11,
+        "width": 320,
+        "height": 240,
+        "glitch": False,
+        "glitch_intensity": 0.4,
+    },
+    {
+        "name": "Living Coral",
+        "mode": "reaction",
+        "palette_idx": 1,
+        "width": 160,
+        "height": 144,
+        "glitch": False,
+        "glitch_intensity": 0.3,
+    },
 ]
 
 
@@ -222,8 +331,8 @@ def main():
     )
     parser.add_argument("--fullscreen", "-f", action="store_true", help="Start in fullscreen")
     parser.add_argument("--device", "-d", type=int, default=None, help="Audio input device index")
-    parser.add_argument("--preset", "-p", type=int, default=1, choices=range(1, 13),
-                        help="Starting preset 1-12 (default: 1)")
+    parser.add_argument("--preset", "-p", type=int, default=1, choices=range(1, 21),
+                        help="Starting preset 1-20 (default: 1)")
     parser.add_argument("--sensitivity", "-s", type=float, default=1.0,
                         help="Input sensitivity 0.1-5.0 (default: 1.0)")
     parser.add_argument("--file", type=str, default=None,
@@ -242,6 +351,8 @@ def main():
                         help="Print raw MIDI messages (for mapping)")
     parser.add_argument("--list-midi", action="store_true",
                         help="List MIDI devices and exit")
+    parser.add_argument("--no-ui", action="store_true",
+                        help="Disable web control panel (keyboard-only mode)")
 
     args = parser.parse_args()
 
@@ -287,6 +398,41 @@ def main():
             learn=args.midi_learn,
         )
 
+    # Web control panel setup
+    shared_state = None
+    patch_matrix = None
+    trigger_bank = None
+    global_ops = None
+
+    if not args.no_ui:
+        from core.shared_state import SharedState
+        from core.patch_matrix import PatchMatrix, TriggerBank
+        from core.operators import (
+            OperatorChain, EnvelopeFollower, OnsetDetector,
+            SpectralCentroid, SpectralFlux, BandEnergy, LFO,
+        )
+
+        shared_state = SharedState()
+        patch_matrix = PatchMatrix()
+        trigger_bank = TriggerBank()
+
+        # Global operator chain (always-running, independent of mode)
+        global_ops = OperatorChain({
+            "envelope": EnvelopeFollower(attack_ms=5, release_ms=150),
+            "onset": OnsetDetector(threshold=0.15),
+            "centroid": SpectralCentroid(smooth=0.15),
+            "flux": SpectralFlux(smooth=0.2),
+            "sub_bass": BandEnergy(band_index=0),
+            "bass": BandEnergy(band_index=1),
+            "low_mid": BandEnergy(band_index=2),
+            "mid": BandEnergy(band_index=3),
+            "upper_mid": BandEnergy(band_index=4),
+            "presence": BandEnergy(band_index=5),
+            "brilliance": BandEnergy(band_index=6),
+            "lfo_1": LFO(rate_hz=1.0, waveform='sine'),
+            "lfo_2": LFO(rate_hz=0.25, waveform='triangle'),
+        })
+
     # Run engine
     engine = Engine(
         modes=MODES,
@@ -298,11 +444,28 @@ def main():
         file_player=file_player,
         record_path=args.record,
         midi_controller=midi_controller,
+        shared_state=shared_state,
+        patch_matrix=patch_matrix,
+        trigger_bank=trigger_bank,
+        global_ops=global_ops,
     )
 
     # If file mode, share the analyzer
     if file_player:
         engine.audio = file_player.analyzer
+
+    # Start web control panel (after engine created, before run)
+    if not args.no_ui and shared_state:
+        from core import web_server
+        web_server.start(
+            shared_state=shared_state,
+            patch_matrix=patch_matrix,
+            trigger_bank=trigger_bank,
+            modes=MODES,
+            presets=PRESETS,
+            palettes=ALL_PALETTES,
+            engine=engine,
+        )
 
     source = f"File: {args.file}" if args.file else f"Device: {args.device or 'default'}"
     print("CHAOS VISUALIZER -- Press D for debug, E for exhibition, R to record, ESC to quit")
@@ -312,6 +475,8 @@ def main():
         print(f"  MIDI: {'learn mode' if args.midi_learn else 'enabled'}")
     if args.record:
         print(f"  Recording to: {args.record}")
+    if not args.no_ui:
+        print(f"  Web UI: http://localhost:5555")
 
     try:
         engine.run()

@@ -6,6 +6,7 @@ Particles spawn on beats, drift with gravity, colored by frequency band.
 
 import numpy as np
 import pygame
+from core.param_descriptor import ParamDescriptor
 
 
 class ParticleMode:
@@ -16,7 +17,15 @@ class ParticleMode:
     SPAWN_PER_BEAT = 20
     SPAWN_PER_FRAME = 2  # Ambient spawn even without beats
 
+    PARAMS = {
+        "particle_count": ParamDescriptor("particle_count", "Particles", 50, 1000, 300, 50, "int"),
+        "gravity": ParamDescriptor("gravity", "Gravity", 0.0, 1.0, 0.15, 0.05),
+        "spawn_rate": ParamDescriptor("spawn_rate", "Spawn Rate", 5, 60, 20, 5, "int"),
+        "max_speed": ParamDescriptor("max_speed", "Max Speed", 0.5, 5.0, 2.0, 0.1),
+    }
+
     def __init__(self):
+        self.params = {k: v.default for k, v in self.PARAMS.items()}
         # Particle arrays: x, y, vx, vy, life, color_t
         self._x = np.zeros(self.MAX_PARTICLES, dtype=np.float32)
         self._y = np.zeros(self.MAX_PARTICLES, dtype=np.float32)
@@ -62,15 +71,18 @@ class ParticleMode:
         w, h = surface.get_size()
         surface.fill(palette.background)
 
+        gravity = self.params.get("gravity", self.GRAVITY)
+        spawn_rate = int(self.params.get("spawn_rate", self.SPAWN_PER_BEAT))
+
         # Spawn particles
         if audio.beat:
-            self._spawn(self.SPAWN_PER_BEAT, w, h, audio, palette)
+            self._spawn(spawn_rate, w, h, audio, palette)
         if audio.amplitude_smooth > 0.02:
             self._spawn(self.SPAWN_PER_FRAME, w, h, audio, palette)
 
         # Update physics
         alive = self._life > 0
-        self._vy[alive] += self.GRAVITY
+        self._vy[alive] += gravity
         self._x[alive] += self._vx[alive]
         self._y[alive] += self._vy[alive]
         self._life[alive] -= 0.008  # Slow fade

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CHAOS VISUALIZER -- Control Panel</title>
+    <link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+    <!-- Transport Bar -->
+    <header id="transport">
+        <div class="transport-left">
+            <span class="logo">CHAOS</span>
+            <select id="mode-select" title="Mode"></select>
+            <select id="preset-select" title="Preset"></select>
+            <select id="palette-select" title="Palette"></select>
+        </div>
+        <div class="transport-center">
+            <label class="transport-ctrl">
+                <span>Sensitivity</span>
+                <input type="range" id="sensitivity" min="0.1" max="5.0" step="0.1" value="1.0">
+                <span id="sensitivity-val">1.0</span>
+            </label>
+            <label class="transport-ctrl">
+                <input type="checkbox" id="glitch-toggle">
+                <span>Glitch</span>
+                <input type="range" id="glitch-intensity" min="0" max="1" step="0.05" value="0.5">
+                <span id="glitch-val">0.5</span>
+            </label>
+        </div>
+        <div class="transport-right">
+            <button id="btn-record" title="Toggle Recording">REC</button>
+            <button id="btn-exhibition" title="Exhibition Mode">EXPO</button>
+            <button id="btn-fullscreen" title="Toggle Fullscreen">FS</button>
+        </div>
+    </header>
+
+    <main id="workspace">
+        <!-- Operator Rack (Left) -->
+        <section id="operators" class="panel">
+            <h2>Operators</h2>
+            <div id="operator-list"></div>
+        </section>
+
+        <!-- Patch Bay (Center SVG overlay) -->
+        <svg id="patch-bay" xmlns="http://www.w3.org/2000/svg"></svg>
+
+        <!-- Mode Parameters (Right) -->
+        <section id="parameters" class="panel">
+            <h2 id="params-title">Parameters</h2>
+            <div id="param-list"></div>
+        </section>
+    </main>
+
+    <footer id="bottom-bar">
+        <!-- Trigger Pads (Left) -->
+        <section id="triggers">
+            <h3>Triggers</h3>
+            <div id="trigger-pads"></div>
+        </section>
+
+        <!-- Readouts (Right) -->
+        <section id="readouts">
+            <h3>Audio</h3>
+            <div id="readout-meters">
+                <div class="meter-row">
+                    <span class="meter-label">AMP</span>
+                    <div class="meter-bar"><div class="meter-fill" id="meter-amp"></div></div>
+                </div>
+                <div class="meter-row">
+                    <span class="meter-label">BEAT</span>
+                    <div class="beat-dot" id="beat-indicator"></div>
+                </div>
+                <div class="meter-row" id="band-meters"></div>
+                <div class="meter-row">
+                    <span class="meter-label">FPS</span>
+                    <span class="meter-value" id="meter-fps">0</span>
+                </div>
+            </div>
+        </section>
+    </footer>
+
+    <div id="connection-status">Connecting...</div>
+
+    <script src="app.js?v=2"></script>
+</body>
+</html>

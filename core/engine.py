@@ -24,7 +24,9 @@ class Engine:
 
     def __init__(self, modes, presets, fullscreen=False, device=None,
                  start_preset=0, sensitivity=1.0, file_player=None,
-                 record_path=None, midi_controller=None):
+                 record_path=None, midi_controller=None,
+                 shared_state=None, patch_matrix=None, trigger_bank=None,
+                 global_ops=None):
         self.modes = modes
         self.presets = presets
         self.fullscreen = fullscreen
@@ -54,6 +56,12 @@ class Engine:
         # MIDI controller (optional)
         self.midi = midi_controller
 
+        # Web control panel integration (optional)
+        self.shared_state = shared_state
+        self.patch_matrix = patch_matrix
+        self.trigger_bank = trigger_bank
+        self.global_ops = global_ops
+
         # Audio
         self.audio = AudioAnalyzer(device=device, sensitivity=sensitivity)
         self.file_player = file_player  # Optional file playback
@@ -78,6 +86,7 @@ class Engine:
         self.glitch_intensity = preset.get("glitch_intensity", 0.5)
         if self.current_mode_name in self.modes:
             self.current_mode = self.modes[self.current_mode_name]["instance"]
+        self._sync_mode_meta()
 
     def _start_recording(self):
         """Start ffmpeg subprocess for screen recording."""
@@ -188,6 +197,20 @@ class Engine:
 
                 # Update audio analysis
                 self.audio.update()
+
+                # Web control panel sync
+                self._process_web_params(mode_names)
+
+                # Update global operators + triggers + patch matrix
+                if self.global_ops:
+                    self.global_ops.update(self.audio)
+                if self.trigger_bank:
+                    self.trigger_bank.update()
+                if self.patch_matrix and self.current_mode and self.global_ops:
+                    self._apply_patch_matrix()
+
+                # Push readouts to web UI
+                self._push_readouts(clock)
 
                 # Render current mode
                 if self.current_mode:
@@ -398,6 +421,136 @@ class Engine:
                 self._apply_preset(self.presets[0])
             self.glitch_enabled = False
             self.exhibition = False
+
+    def _sync_mode_meta(self):
+        """Push current mode's ParamDescriptor metadata to SharedState."""
+        if not self.shared_state or not self.current_mode:
+            return
+        if hasattr(self.current_mode, 'PARAMS'):
+            meta = {k: v.to_dict() for k, v in self.current_mode.PARAMS.items()}
+            self.shared_state.set_mode_params_meta(meta)
+            # Also push current param values
+            if hasattr(self.current_mode, 'params'):
+                self.shared_state.set_params_bulk(self.current_mode.params.copy())
+
+    def _process_web_params(self, mode_names):
+        """Read dirty params from SharedState and apply to engine/mode."""
+        if not self.shared_state:
+            return
+        dirty = self.shared_state.get_dirty_params()
+        if not dirty:
+            return
+
+        for key, value in dirty.items():
+            # Engine-level special params (prefixed with _)
+            if key == "_load_preset":
+                idx = int(value)
+                if 0 <= idx < len(self.presets):
+                    self._apply_preset(self.presets[idx])
+            elif key == "_switch_mode":
+                if value in self.modes:
+                    self.current_mode_name = value
+                    self.current_mode = self.modes[value]["instance"]
+                    self._sync_mode_meta()
+            elif key == "_switch_palette":
+                idx = int(value) % len(ALL_PALETTES)
+                self.palette_idx = idx
+                self.palette = ALL_PALETTES[idx]
+            elif key == "_glitch_enabled":
+                self.glitch_enabled = bool(value)
+            elif key == "_glitch_intensity":
+                self.glitch_intensity = max(0.0, min(1.0, float(value)))
+            elif key == "_sensitivity":
+                self.audio.sensitivity = max(0.1, min(5.0, float(value)))
+            elif key == "_action":
+                self._handle_web_action(str(value))
+            elif not key.startswith("_"):
+                # Mode-level param
+                if self.current_mode and hasattr(self.current_mode, 'params'):
+                    if key in self.current_mode.params:
+                        # Clamp via descriptor if available
+                        if hasattr(self.current_mode, 'PARAMS') and key in self.current_mode.PARAMS:
+                            value = self.current_mode.PARAMS[key].clamp(value)
+                        self.current_mode.params[key] = value
+
+    def _handle_web_action(self, action):
+        """Handle UI button actions."""
+        if action == "toggle_record":
+            if self._recorder:
+                self._stop_recording()
+            else:
+                if not self.record_path:
+                    self.record_path = os.path.join(
+                        os.path.expanduser("~"), "chaos_recording.mp4"
+                    )
+                self._start_recording()
+        elif action == "toggle_exhibition":
+            self.exhibition = not self.exhibition
+            self._exhibition_timer = time.time()
+        elif action == "toggle_fullscreen":
+            self.fullscreen = not self.fullscreen
+            if self.fullscreen:
+                info = pygame.display.Info()
+                pygame.display.set_mode(
+                    (info.current_w, info.current_h),
+                    pygame.FULLSCREEN,
+                )
+            else:
+                pygame.display.set_mode((960, 720))
+
+    def _apply_patch_matrix(self):
+        """Apply patch matrix: route operator values to mode params."""
+        if not self.current_mode or not hasattr(self.current_mode, 'params'):
+            return
+        if not hasattr(self.current_mode, 'PARAMS'):
+            return
+
+        # Collect operator values
+        op_values = {}
+        if self.global_ops:
+            for name in self.global_ops._operators:
+                op_values[name] = getattr(self.global_ops, name, 0.0)
+
+        # Add trigger values
+        if self.trigger_bank:
+            op_values.update(self.trigger_bank.get_values())
+
+        self.patch_matrix.apply(op_values, self.current_mode.params,
+                                self.current_mode.PARAMS)
+
+    def _push_readouts(self, clock):
+        """Push engine state to SharedState for web UI readouts."""
+        if not self.shared_state:
+            return
+
+        readouts = {
+            "amplitude": self.audio.amplitude_smooth,
+            "beat": bool(self.audio.beat),
+            "fps": clock.get_fps(),
+            "mode": self.current_mode_name,
+            "palette": self.palette.name if self.palette else "",
+            "palette_idx": self.palette_idx,
+            "glitch_enabled": self.glitch_enabled,
+            "glitch_intensity": self.glitch_intensity,
+            "sensitivity": self.audio.sensitivity,
+            "recording": self._recorder is not None,
+            "exhibition": self.exhibition,
+        }
+
+        # Band energies
+        if hasattr(self.audio, 'bands') and self.audio.bands is not None:
+            readouts["bands"] = self.audio.bands.tolist()
+
+        # Operator values (prefixed with op_ for UI to identify)
+        if self.global_ops:
+            for name in self.global_ops._operators:
+                readouts[f"op_{name}"] = getattr(self.global_ops, name, 0.0)
+
+        # Trigger values
+        if self.trigger_bank:
+            readouts.update(self.trigger_bank.get_values())
+
+        self.shared_state.set_readouts_bulk(readouts)
 
     def _handle_midi(self, mode_names):
         """Process MIDI controller input."""

@@ -63,16 +63,22 @@ class AudioAnalyzer:
             self._buffer[-n:] = mono[:n]
 
     def start(self):
-        """Start audio capture."""
-        self._stream = sd.InputStream(
-            device=self.device,
-            channels=self.CHANNELS,
-            samplerate=self.SAMPLE_RATE,
-            blocksize=512,
-            latency="low",
-            callback=self._audio_callback,
-        )
-        self._stream.start()
+        """Start audio capture. Falls back to silent mode if device unavailable."""
+        try:
+            self._stream = sd.InputStream(
+                device=self.device,
+                channels=self.CHANNELS,
+                samplerate=self.SAMPLE_RATE,
+                blocksize=512,
+                latency="low",
+                callback=self._audio_callback,
+            )
+            self._stream.start()
+        except Exception as e:
+            print(f"  Audio device error: {e}")
+            print("  Running in silent mode (no mic input). Grant Terminal mic access in")
+            print("  System Settings > Privacy & Security > Microphone, then restart.")
+            self._stream = None
 
     def stop(self):
         """Stop audio capture."""

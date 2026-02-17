@@ -7,6 +7,7 @@ Since we capture mono, we create pseudo-stereo via Hilbert transform.
 
 import numpy as np
 import pygame
+from core.param_descriptor import ParamDescriptor
 
 
 class OscilloscopeMode:
@@ -15,7 +16,13 @@ class OscilloscopeMode:
     PHOSPHOR_DECAY = 0.92  # How quickly the trail fades (0-1)
     LINE_THICKNESS = 1
 
+    PARAMS = {
+        "phosphor_decay": ParamDescriptor("phosphor_decay", "Phosphor Decay", 0.8, 0.99, 0.92, 0.01),
+        "trace_width": ParamDescriptor("trace_width", "Trace Width", 1, 4, 1, 1, "int"),
+    }
+
     def __init__(self):
+        self.params = {k: v.default for k, v in self.PARAMS.items()}
         self._decay_surface = None
 
     def render(self, surface: pygame.Surface, audio, palette):
@@ -27,11 +34,14 @@ class OscilloscopeMode:
             self._decay_surface = pygame.Surface((w, h))
             self._decay_surface.fill(palette.background)
 
+        phosphor_decay = self.params.get("phosphor_decay", self.PHOSPHOR_DECAY)
+        trace_width = int(self.params.get("trace_width", self.LINE_THICKNESS))
+
         # Apply phosphor decay (darken previous frame toward background)
         decay_array = pygame.surfarray.pixels3d(self._decay_surface)
         bg = np.array(palette.background, dtype=np.float32)
         arr = decay_array.astype(np.float32)
-        arr = arr * self.PHOSPHOR_DECAY + bg * (1 - self.PHOSPHOR_DECAY)
+        arr = arr * phosphor_decay + bg * (1 - phosphor_decay)
         decay_array[:] = np.clip(arr, 0, 255).astype(np.uint8)
         del decay_array  # Release surface lock
 
@@ -80,7 +90,7 @@ class OscilloscopeMode:
             # Draw with slight alpha variation based on amplitude
             brightness = min(1.0, audio.amplitude_smooth * 8.0 + 0.3)
             draw_color = tuple(int(c * brightness) for c in color)
-            pygame.draw.lines(self._decay_surface, draw_color, False, points, self.LINE_THICKNESS)
+            pygame.draw.lines(self._decay_surface, draw_color, False, points, trace_width)
 
         # Also draw time-domain waveform at bottom (small)
         td_h = h // 6  # Bottom 1/6 of screen

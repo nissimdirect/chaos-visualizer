@@ -6,6 +6,7 @@ Blue/purple = bass, green/yellow = mids, red/white = highs.
 
 import numpy as np
 import pygame
+from core.param_descriptor import ParamDescriptor
 
 
 class WaveformMode:
@@ -13,7 +14,13 @@ class WaveformMode:
 
     SCROLL_SPEED = 2  # Pixels per frame
 
+    PARAMS = {
+        "scroll_speed": ParamDescriptor("scroll_speed", "Scroll Speed", 1, 8, 2, 1, "int"),
+        "line_thickness": ParamDescriptor("line_thickness", "Thickness", 1, 4, 1, 1, "int"),
+    }
+
     def __init__(self):
+        self.params = {k: v.default for k, v in self.PARAMS.items()}
         self._history = None  # Will be initialized on first render
         self._color_history = None
 
@@ -33,12 +40,14 @@ class WaveformMode:
         # Determine color from dominant frequency band
         color = self._band_color(audio, palette)
 
+        scroll_speed = self.params.get("scroll_speed", self.SCROLL_SPEED)
+
         # Scroll left
-        self._history = np.roll(self._history, -self.SCROLL_SPEED)
-        self._color_history = np.roll(self._color_history, -self.SCROLL_SPEED, axis=0)
+        self._history = np.roll(self._history, -scroll_speed)
+        self._color_history = np.roll(self._color_history, -scroll_speed, axis=0)
 
         # Write new values at right edge
-        for i in range(self.SCROLL_SPEED):
+        for i in range(scroll_speed):
             idx = w - 1 - i
             if 0 <= idx < w:
                 self._history[idx] = amp

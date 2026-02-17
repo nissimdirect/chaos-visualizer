@@ -8,6 +8,7 @@ geometric patterns. Phosphor trail with slow decay.
 import math
 import numpy as np
 import pygame
+from core.param_descriptor import ParamDescriptor
 
 
 class LissajousMode:
@@ -23,7 +24,14 @@ class LissajousMode:
         (4, 3), (5, 4), (5, 6), (2, 1), (3, 1),
     ]
 
+    PARAMS = {
+        "phosphor_decay": ParamDescriptor("phosphor_decay", "Trail Length", 0.85, 0.99, 0.95, 0.01),
+        "trail_length": ParamDescriptor("trail_length", "Resolution", 256, 2048, 1024, 128, "int"),
+        "line_thickness": ParamDescriptor("line_thickness", "Thickness", 1, 4, 2, 1, "int"),
+    }
+
     def __init__(self):
+        self.params = {k: v.default for k, v in self.PARAMS.items()}
         self._decay_surface = None
         self._ratio_idx = 0
         self._phase = 0.0
@@ -40,11 +48,14 @@ class LissajousMode:
             self._decay_surface = pygame.Surface((w, h))
             self._decay_surface.fill(palette.background)
 
+        phosphor_decay = self.params.get("phosphor_decay", self.PHOSPHOR_DECAY)
+        line_thickness = int(self.params.get("line_thickness", self.LINE_THICKNESS))
+
         # Phosphor decay
         decay_array = pygame.surfarray.pixels3d(self._decay_surface)
         bg = np.array(palette.background, dtype=np.float32)
         arr = decay_array.astype(np.float32)
-        arr = arr * self.PHOSPHOR_DECAY + bg * (1 - self.PHOSPHOR_DECAY)
+        arr = arr * phosphor_decay + bg * (1 - phosphor_decay)
         decay_array[:] = np.clip(arr, 0, 255).astype(np.uint8)
         del decay_array
 
@@ -106,7 +117,7 @@ class LissajousMode:
                 brightness = min(1.0, amp * 6.0 + 0.4)
                 draw_color = tuple(int(c * brightness) for c in color)
                 pygame.draw.lines(self._decay_surface, draw_color, False,
-                                  seg_points, self.LINE_THICKNESS)
+                                  seg_points, line_thickness)
 
         # Center dot (always visible)
         pygame.draw.circle(self._decay_surface, palette.accent,

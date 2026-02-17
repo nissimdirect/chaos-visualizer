@@ -11,6 +11,7 @@ Audio drives: singularity mass (bass), accretion rate (mids), radiation (highs).
 import math
 import numpy as np
 import pygame
+from core.param_descriptor import ParamDescriptor
 
 
 class BlackHoleMode:
@@ -23,7 +24,14 @@ class BlackHoleMode:
     SPAWN_RATE = 8               # Particles per frame
     HAWKING_PROBABILITY = 0.02   # Chance of radiation per frame
 
+    PARAMS = {
+        "mass": ParamDescriptor("mass", "Mass", 200.0, 3000.0, 800.0, 50.0),
+        "accretion_rate": ParamDescriptor("accretion_rate", "Accretion", 2, 30, 8, 1, "int"),
+        "spin": ParamDescriptor("spin", "Spin", 0.1, 2.0, 1.0, 0.1),
+    }
+
     def __init__(self):
+        self.params = {k: v.default for k, v in self.PARAMS.items()}
         self._x = np.zeros(self.MAX_PARTICLES, dtype=np.float32)
         self._y = np.zeros(self.MAX_PARTICLES, dtype=np.float32)
         self._vx = np.zeros(self.MAX_PARTICLES, dtype=np.float32)
@@ -110,9 +118,11 @@ class BlackHoleMode:
         amp = float(audio.amplitude_smooth) if hasattr(audio, 'amplitude_smooth') else 0.0
 
         # Bass drives gravity strength (more bass = stronger pull)
-        gravity = self.BASE_GRAVITY * (1.0 + bass * 3.0)
+        base_mass = self.params.get("mass", self.BASE_GRAVITY)
+        gravity = base_mass * (1.0 + bass * 3.0)
         # Mids drive spawn rate
-        spawn = self.SPAWN_RATE + int(mids * 15)
+        base_spawn = int(self.params.get("accretion_rate", self.SPAWN_RATE))
+        spawn = base_spawn + int(mids * 15)
         # Highs drive Hawking radiation
         hawking_chance = self.HAWKING_PROBABILITY + highs * 0.1
 

@@ -5,6 +5,7 @@ FFT frequency bars with logarithmic scale, peak hold, and decay.
 
 import numpy as np
 import pygame
+from core.param_descriptor import ParamDescriptor
 
 
 class SpectrumMode:
@@ -14,7 +15,14 @@ class SpectrumMode:
     PEAK_DECAY = 0.97   # Peak dots fall slowly
     BAR_DECAY = 0.85    # Bars fall faster than peaks
 
+    PARAMS = {
+        "bar_count": ParamDescriptor("bar_count", "Bars", 8, 128, 32, 4, "int"),
+        "decay_rate": ParamDescriptor("decay_rate", "Decay", 0.5, 0.99, 0.85, 0.01),
+        "peak_hold": ParamDescriptor("peak_hold", "Peak Hold", 0.9, 0.999, 0.97, 0.005),
+    }
+
     def __init__(self):
+        self.params = {k: v.default for k, v in self.PARAMS.items()}
         self._peaks = np.zeros(self.NUM_BARS)
         self._bar_heights = np.zeros(self.NUM_BARS)
         # Logarithmic bin edges spanning 20Hz-20kHz
@@ -44,19 +52,23 @@ class SpectrumMode:
         bar_values = bar_values / max_val
         bar_values = np.power(bar_values, 0.6)
 
+        # Read params
+        bar_decay = self.params.get("decay_rate", self.BAR_DECAY)
+        peak_hold = self.params.get("peak_hold", self.PEAK_DECAY)
+
         # Smooth: bars rise instantly, fall with decay
         for i in range(self.NUM_BARS):
             if bar_values[i] > self._bar_heights[i]:
                 self._bar_heights[i] = bar_values[i]
             else:
-                self._bar_heights[i] *= self.BAR_DECAY
+                self._bar_heights[i] *= bar_decay
 
         # Update peaks (sticky dots that decay slowly)
         for i in range(self.NUM_BARS):
             if self._bar_heights[i] > self._peaks[i]:
                 self._peaks[i] = self._bar_heights[i]
             else:
-                self._peaks[i] *= self.PEAK_DECAY
+                self._peaks[i] *= peak_hold
 
         # Draw bars
         bar_width = max(1, w // self.NUM_BARS)
